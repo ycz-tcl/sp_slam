@@ -1,6 +1,9 @@
 build/
+build*
+cmake-build-debug/
 lib/
 *.pyc
+.idea
 __pycache__/
 mappointsperframe.txt
 matchesperframe.txt
