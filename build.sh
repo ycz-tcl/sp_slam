@@ -15,7 +15,10 @@ set -e
 export CMAKE_POLICY_VERSION_MINIMUM=3.5
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-NPROC=$(nproc)
+# NPROC can be overridden via environment (e.g. NPROC=6 bash build.sh) —
+# embedded boards with hardware watchdogs (Modalix: watchdog.open_timeout=90)
+# can hard-reset under full-core compile saturation.
+NPROC=${NPROC:-$(nproc)}
 USE_CUDA=ON
 LIBTORCH_DIR=""
 LIBTORCH_DEFAULT_PATH="/usr/local/libtorch"
@@ -276,7 +279,11 @@ if [ ! -f /usr/local/lib/cmake/Sophus/SophusConfig.cmake ] && \
    [ ! -f /usr/local/share/sophus/cmake/SophusConfig.cmake ]; then
   mkdir -p "$SOPHUS_BUILD"
   cd "$SOPHUS_BUILD"
-  cmake .. -DCMAKE_BUILD_TYPE=Release -DBUILD_SOPHUS_TESTS=OFF -DBUILD_SOPHUS_EXAMPLES=OFF
+  # -Wno-error: GCC 14 + Eigen 3.4 produce a known NEON false-positive
+  # (-Warray-bounds in arm_neon.h via fixed-size products) that Sophus's
+  # default -Werror turns into a hard build failure.
+  cmake .. -DCMAKE_BUILD_TYPE=Release -DBUILD_SOPHUS_TESTS=OFF -DBUILD_SOPHUS_EXAMPLES=OFF \
+    -DCMAKE_CXX_FLAGS="-Wno-error -Wno-array-bounds"
   make -j"$NPROC"
   sudo make install
   cd "$SCRIPT_DIR"
