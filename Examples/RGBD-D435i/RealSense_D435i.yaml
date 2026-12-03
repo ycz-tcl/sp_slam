@@ -1,0 +1,85 @@
+%YAML:1.0
+
+#--------------------------------------------------------------------------------------------
+# Camera Parameters
+# Values below are from one particular D435i (factory calibration, 640x480@30).
+# Every unit differs! rgbd_D435i prints the actual intrinsics at startup —
+# replace fx/fy/cx/cy if they don't match before trusting the trajectory.
+#--------------------------------------------------------------------------------------------
+Camera.type: "PinHole"
+
+Camera.fx: 609.011
+Camera.fy: 608.928
+Camera.cx: 328.277
+Camera.cy: 233.174
+
+# D435i color stream is undistorted by the RealSense SDK (RS2 format RGB8)
+Camera.k1: 0.0
+Camera.k2: 0.0
+Camera.p1: 0.0
+Camera.p2: 0.0
+
+Camera.width: 640
+Camera.height: 480
+
+# Camera frames per second
+Camera.fps: 30.0
+
+# Color order of the images (0: BGR, 1: RGB. It is ignored if images are grayscale)
+Camera.RGB: 1
+
+#--------------------------------------------------------------------------------------------
+# Depth Parameters (RGBD only)
+#--------------------------------------------------------------------------------------------
+
+# Close/far threshold: baseline (0 for RGBD) * ThDepth / fx = 0 -> all points far.
+# Kept for config compatibility; effective depth is not limited by it.
+ThDepth: 40.0
+
+# Depth map values factor: RealSense Z16 depth is in millimeters
+DepthMapFactor: 1000.0
+
+#--------------------------------------------------------------------------------------------
+# SuperPoint / Feature Extractor Parameters
+# Note: YAML keys use "ORBextractor" prefix for backward compatibility with ORB-SLAM3 codebase
+#--------------------------------------------------------------------------------------------
+
+# Number of features per image
+ORBextractor.nFeatures: 1000
+
+# Scale factor between levels in the scale pyramid
+ORBextractor.scaleFactor: 1.2
+
+# Number of levels in the scale pyramid (1 = no pyramid, recommended for SuperPoint)
+ORBextractor.nLevels: 1
+
+# SuperPoint confidence thresholds
+# Lower these values if your images have low contrast or few features.
+ORBextractor.iniThFAST: 0.155
+ORBextractor.minThFAST: 0.055
+
+# SuperPoint FP16 inference (0: disabled, 1: enabled - requires CUDA)
+SuperPoint.useFP16: 1
+
+# LightGlue learned matcher (leave model_path empty to use brute-force L2)
+# Run from the repository root — path is relative to the working directory.
+LightGlue.model_path: "lightglue.pt"
+LightGlue.useFP16: 0
+
+# Learned place recognition for loop closing (falls back to DBoW3 when empty)
+PlaceRecognition.model_path: "cosplace.pt"
+PlaceRecognition.useFP16: 0
+
+#--------------------------------------------------------------------------------------------
+# Viewer Parameters
+#---------------------------------------------------------------------------------------------
+Viewer.KeyFrameSize: 0.05
+Viewer.KeyFrameLineWidth: 1
+Viewer.GraphLineWidth: 0.9
+Viewer.PointSize: 2
+Viewer.CameraSize: 0.08
+Viewer.CameraLineWidth: 3
+Viewer.ViewpointX: 0.0
+Viewer.ViewpointY: -0.7
+Viewer.ViewpointZ: -3.5
+Viewer.ViewpointF: 500.0
