@@ -20,6 +20,15 @@ USE_CUDA=ON
 LIBTORCH_DIR=""
 LIBTORCH_DEFAULT_PATH="/usr/local/libtorch"
 
+# ─── Platform detection ──────────────────────────────────────────────────────
+# Jetson (aarch64 + L4T) needs its own libtorch route: download.pytorch.org
+# only hosts x86_64 CUDA builds, and pypi.jetson-ai.io is unreachable from
+# mainland-China networks — use the NVIDIA redist wheel instead (verified
+# 2026-12 on JetPack 6.1 / CUDA 12.6).
+ARCH=$(uname -m)
+IS_JETSON=0
+[ "$ARCH" = "aarch64" ] && [ -f /etc/nv_tegra_release ] && IS_JETSON=1
+
 # ─── Argument parsing ────────────────────────────────────────────────────────
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -45,6 +54,15 @@ echo "  CUDA: $USE_CUDA"
 echo "============================================================"
 
 # ─── CUDA pre-check ──────────────────────────────────────────────────────────
+# Jetson images put nvcc in /usr/local/cuda/bin, which is normally added to
+# PATH by .bashrc — but .bashrc's interactive guard skips it in non-interactive
+# shells (ssh, CI), so add it here or the build silently degrades to CPU-only
+# and then fails in TorchConfig's enable_language(CUDA).
+if [ "$USE_CUDA" = "ON" ] && ! command -v nvcc &>/dev/null; then
+  if [ -x /usr/local/cuda/bin/nvcc ]; then
+    export PATH="/usr/local/cuda/bin:$PATH"
+  fi
+fi
 if [ "$USE_CUDA" = "ON" ]; then
   if ! command -v nvcc &>/dev/null; then
     echo ""
@@ -71,7 +89,12 @@ echo ""
 echo "[1/6] Installing system dependencies..."
 
 sudo apt-get update -qq
-sudo apt-get install -y \
+# --no-upgrade: never touch already-installed packages. Robot images often
+# hold libopencv-dev at a pinned version; upgrading it (which 'ffmpeg' used
+# to trigger) uninstalls 19 libopencv-*-dev packages and breaks the hold.
+# libavcodec/format/swscale-dev are the actual build deps; the 'ffmpeg'
+# binary package is not needed to compile.
+sudo apt-get install -y --no-upgrade \
     build-essential \
     cmake \
     git \
@@ -87,14 +110,36 @@ sudo apt-get install -y \
     libglew-dev \
     libpython3-dev \
     python3-numpy \
+    python3-venv \
     libwayland-dev \
     libxkbcommon-dev \
     wayland-protocols \
     libegl1-mesa-dev \
-    ffmpeg \
     libavcodec-dev \
     libavformat-dev \
     libswscale-dev
+
+# ─── Jetson extras: cuDNN 9 + cuSPARSELt (required by the NVIDIA torch wheel) ─
+if [ "$IS_JETSON" = "1" ]; then
+  echo ""
+  echo "  Jetson detected ($(grep -oP 'R36\.[0-9.]+' /etc/nv_tegra_release 2>/dev/null || echo 'L4T')) — installing CUDA ML runtime deps..."
+  if ! dpkg -s libcudnn9-cuda-12 >/dev/null 2>&1; then
+    sudo apt-get install -y libcudnn9-cuda-12 || {
+      echo "ERROR: libcudnn9-cuda-12 not available — make sure the JetPack/CUDA apt"
+      echo "  sources are configured (nvidia-jetpack.list / cuda-ubuntu2204-arm64.list)."
+      exit 1
+    }
+  fi
+  if ! dpkg -s libcusparselt0 >/dev/null 2>&1; then
+    wget -c -q --timeout=60 \
+      "https://developer.download.nvidia.com/compute/cusparselt/0.7.0/local_installers/cusparselt-local-tegra-repo-ubuntu2204-0.7.0_1.0-1_arm64.deb" \
+      -O /tmp/cusparselt-local-repo.deb
+    sudo dpkg -i /tmp/cusparselt-local-repo.deb
+    sudo cp /var/cusparselt-local-tegra-repo-*/cusparselt*-keyring.gpg /usr/share/keyrings/ 2>/dev/null || true
+    sudo apt-get update -qq
+    sudo apt-get install -y libcusparselt0 libcusparselt-dev
+  fi
+fi
 
 # ─── 2. Pangolin ─────────────────────────────────────────────────────────────
 echo ""
@@ -131,9 +176,34 @@ fi
 echo ""
 echo "[3/6] Checking LibTorch..."
 
-# Prefer user-supplied path, then default install path
+# Jetson venv used by the aarch64 route below (kept stable so rebuilds reuse it)
+JETSON_TORCH_VENV="$HOME/torch25"
+JETSON_TORCH_WHEEL="torch-2.5.0a0+872d972e41.nv24.08.17622132-cp310-cp310-linux_aarch64.whl"
+JETSON_TORCH_URL="https://developer.download.nvidia.com/compute/redist/jp/v61/pytorch/$JETSON_TORCH_WHEEL"
+
+# Prefer user-supplied path, then the Jetson venv, then the default install path
 if [ -n "$LIBTORCH_DIR" ]; then
   TORCH_CMAKE_PATH="$LIBTORCH_DIR/share/cmake/Torch"
+elif [ "$IS_JETSON" = "1" ]; then
+  if [ ! -f "$JETSON_TORCH_VENV/lib/python3.10/site-packages/torch/share/cmake/Torch/TorchConfig.cmake" ]; then
+    echo "  Jetson: installing NVIDIA PyTorch wheel into $JETSON_TORCH_VENV (~1.2 GB, resumable)..."
+    python3 -m venv "$JETSON_TORCH_VENV"
+    "$JETSON_TORCH_VENV/bin/pip" config set global.index-url https://mirrors.aliyun.com/pypi/simple/ >/dev/null
+    for i in $(seq 1 30); do
+      wget -c --timeout=90 "$JETSON_TORCH_URL" -O "/tmp/$JETSON_TORCH_WHEEL" && break
+      echo "  download retry $i..."
+      sleep 3
+    done
+    [ -s "/tmp/$JETSON_TORCH_WHEEL" ] || { echo "ERROR: failed to download $JETSON_TORCH_URL"; exit 1; }
+    "$JETSON_TORCH_VENV/bin/pip" install --no-cache-dir "/tmp/$JETSON_TORCH_WHEEL"
+    "$JETSON_TORCH_VENV/bin/pip" install numpy
+    # sanity check — cuDNN/cuSPARSELt missing would surface exactly here
+    "$JETSON_TORCH_VENV/bin/python" -c "import torch; assert torch.cuda.is_available(), 'CUDA unavailable in Jetson torch!'" \
+      || { echo "ERROR: Jetson torch import/CUDA check failed (cuDNN 9 / cuSPARSELt installed?)"; exit 1; }
+  else
+    echo "  Jetson: reusing $JETSON_TORCH_VENV"
+  fi
+  TORCH_CMAKE_PATH="$JETSON_TORCH_VENV/lib/python3.10/site-packages/torch/share/cmake/Torch"
 elif [ -d "$LIBTORCH_DEFAULT_PATH/share/cmake/Torch" ]; then
   # Blackwell GPUs (RTX 50, sm_100/sm_120) only have kernels in cu128 builds of
   # LibTorch >= 2.7; older builds fail at runtime with "no kernel image is
