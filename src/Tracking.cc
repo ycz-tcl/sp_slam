@@ -3528,7 +3528,33 @@ bool Tracking::Relocalization()
 
     // Relocalization is performed when tracking is lost
     // Track Lost: Query KeyFrame Database for keyframe candidates for relocalisation
-    vector<KeyFrame*> vpCandidateKFs = mpKeyFrameDB->DetectRelocalizationCandidates(&mCurrentFrame, mpAtlas->GetCurrentMap());
+    vector<KeyFrame*> vpCandidateKFs;
+
+    // Prefer CosPlace global-descriptor retrieval: robust to strong illumination
+    // and viewpoint change, unlike DBoW3 BoW voting. query() is not map-aware,
+    // so filter candidates to the current map (same as DetectRelocalizationCandidates).
+    if (mpPlaceRecognition && mpPlaceRecognition->isLoaded())
+    {
+        torch::Tensor desc = mpPlaceRecognition->extractDescriptor(mImGray);
+        vector<KeyFrame*> vpCands = mpPlaceRecognition->query(nullptr, desc, 10, set<KeyFrame*>());
+        Map* pCurrentMap = mpAtlas->GetCurrentMap();
+        for(size_t i=0; i<vpCands.size(); i++)
+        {
+            KeyFrame* pKF = vpCands[i];
+            if(!pKF->isBad() && pKF->GetMap() == pCurrentMap)
+                vpCandidateKFs.push_back(pKF);
+        }
+        // cout instead of Verbose::PrintMess: System ctor pins threshold to
+        // VERBOSITY_QUIET, which swallows NORMAL-level messages entirely.
+        cout << "Relocalization: CosPlace candidates: " << vpCandidateKFs.size() << endl;
+    }
+
+    // Fallback to DBoW3 when CosPlace is not loaded or produced no candidates
+    if(vpCandidateKFs.empty())
+    {
+        vpCandidateKFs = mpKeyFrameDB->DetectRelocalizationCandidates(&mCurrentFrame, mpAtlas->GetCurrentMap());
+        cout << "Relocalization: DBoW fallback candidates: " << vpCandidateKFs.size() << endl;
+    }
 
     if(vpCandidateKFs.empty()) {
         Verbose::PrintMess("There are not candidates", Verbose::VERBOSITY_NORMAL);
@@ -3576,12 +3602,17 @@ bool Tracking::Relocalization()
                 MLPnPsolver* pSolver = new MLPnPsolver(mCurrentFrame,vvpMapPointMatches[i]);
                 pSolver->SetRansacParameters(0.99,10,300,6,0.5,5.991);  //This solver needs at least 6 points
                 vpMLPnPsolvers[i] = pSolver;
+                // Upstream ORB_SLAM3 counts the candidate here. Without this
+                // the RANSAC loop below never executes (nCandidates stays 0)
+                // and relocalization can never succeed.
+                nCandidates++;
             }
         }
     }
 
     // Alternatively perform some iterations of P4P RANSAC
     // Until we found a camera pose supported by enough inliers
+    cout << "Reloc: " << nCandidates << "/" << nKFs << " candidates passed BoW matching" << endl;
     bool bMatch = false;
     ORBmatcher matcher2(0.8,true);
 
