@@ -624,3 +624,16 @@ SP-SLAM3 is released under the [GPLv3 license](https://www.gnu.org/licenses/gpl-
 - [LightGlue](https://arxiv.org/abs/2306.13643) - P. Lindenberger, P.-E. Sarlin and M. Pollefeys
 - [NetVLAD](https://arxiv.org/abs/1511.07247) - R. Arandjelovic, P. Gronat, A. Torii, T. Pajdla and J. Sivic
 - [CosPlace](https://arxiv.org/abs/2204.02287) - G. Berton, C. Masone and B. Caputo
+
+Model code and weights:
+
+- [MagicLeapResearch/SuperPointPretrainedNetwork](https://github.com/MagicLeapResearch/SuperPointPretrainedNetwork) - pretrained SuperPoint weights
+- [cvg/LightGlue](https://github.com/cvg/LightGlue) - official LightGlue implementation
+- [gmberton/CosPlace](https://github.com/gmberton/CosPlace) - official CosPlace implementation
+- [rmsalinas/DBow3](https://github.com/rmsalinas/DBow3) - DBoW3 vocabulary library
+
+TensorRT deployment (references for the ongoing TRT acceleration work):
+
+- [yuefanhao/SuperPoint-LightGlue-TensorRT](https://github.com/yuefanhao/SuperPoint-LightGlue-TensorRT) - SuperPoint + LightGlue C++/TensorRT deployment with ONNX conversion scripts and dynamic keypoint-count optimization profiles
+- [fabio-sim/LightGlue-ONNX](https://github.com/fabio-sim/LightGlue-ONNX) - ONNX-compatible LightGlue (TensorRT/OpenVINO backends)
+- [qdLMF/LightGlue-with-FlashAttentionV2-TensorRT](https://github.com/qdLMF/LightGlue-with-FlashAttentionV2-TensorRT) - FlashAttentionV2 TensorRT plugin for LightGlue attention, tested on Jetson Orin NX

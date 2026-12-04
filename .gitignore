@@ -19,6 +19,8 @@ Thirdparty/g2o/lib/
 Examples/Monocular/mono_webcam
 Examples/Monocular/mono_live
 Examples/Monocular/mono_euroc
+Examples/Monocular/mono_teknofest
+Examples/RGBD-D435i/rgbd_D435i
 tools/convert_vocab
 
 # Dataset folders
@@ -40,6 +42,10 @@ superpoint.pt
 cosplace.pt
 netvlad.pt
 *.pt
+# TensorRT engines (device- and TRT-version-bound; build locally via trtexec from ONNX)
+*.engine
+*.plan
+*.onnx
 CLAUDE.md
 # IDE
 *.code-workspace
