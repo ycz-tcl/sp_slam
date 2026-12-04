@@ -29,6 +29,23 @@ if(NOT DEFINED Torch_DIR)
 endif()
 find_package(Torch REQUIRED)
 
+# ---- Optional TensorRT backend (USE_TRT) ---------------------------------
+# Engines are built per-device from ONNX (scripts/export_*_onnx.py + trtexec);
+# the runtime switch is the yaml key UseTensorRT + weights/*.engine files.
+file(GLOB TRT_LIB_DIRS /usr/local/TensorRT-*/lib)
+file(GLOB TRT_INC_DIRS /usr/local/TensorRT-*/include)
+find_library(NVINFER_LIB nvinfer HINTS ${TRT_LIB_DIRS} /usr/lib/x86_64-linux-gnu)
+find_path(NVINFER_INCLUDE_DIR NvInfer.h HINTS ${TRT_INC_DIRS})
+find_library(CUDART_LIB cudart HINTS /usr/local/cuda/lib64 /usr/lib/x86_64-linux-gnu)
+if(NVINFER_LIB AND NVINFER_INCLUDE_DIR AND CUDART_LIB)
+    set(USE_TRT ON)
+    message(STATUS "TensorRT found: ${NVINFER_LIB}")
+    message(STATUS "TensorRT include: ${NVINFER_INCLUDE_DIR}")
+else()
+    set(USE_TRT OFF)
+    message(STATUS "TensorRT not found — building with libtorch inference only")
+endif()
+
 include(CheckCXXCompilerFlag)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -86,6 +103,7 @@ add_library(${PROJECT_NAME} SHARED
 	    src/SuperPoint.cc
         src/LightGlue.cc
         src/PlaceRecognition.cc
+        src/TRTBackend.cc
 
         src/FrameDrawer.cc
         src/Converter.cc
@@ -160,6 +178,12 @@ target_link_libraries(${PROJECT_NAME}
         -lboost_serialization
         -lcrypto
         )
+
+if(USE_TRT)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE USE_TRT)
+    target_include_directories(${PROJECT_NAME} PRIVATE ${NVINFER_INCLUDE_DIR})
+    target_link_libraries(${PROJECT_NAME} ${NVINFER_LIB} ${CUDART_LIB})
+endif()
 
 # Build examples
 

@@ -7,6 +7,7 @@
 #include "SPextractor.h"
 #include "SuperPoint.h"
 #include "LightGlue.h"
+#include "TRTBackend.h"
 #include "global_defination/global_defination.h"
 
 using namespace cv;
@@ -85,13 +86,30 @@ SPextractor::SPextractor(int _nfeatures, float _scaleFactor, int _nlevels,
     nfeatures(_nfeatures), scaleFactor(_scaleFactor), nlevels(_nlevels),
     iniThFAST(_iniThFAST), minThFAST(_minThFAST)
 {
-    model = make_shared<SuperPoint>();
-    torch::Device load_device = torch::cuda::is_available() ? torch::kCUDA : torch::kCPU;
+    model = nullptr;
+#ifdef USE_TRT
+    if (TRTConfig::Enabled() && TRTConfig::EngineExists("superpoint_fp16.engine"))
     {
-        std::lock_guard<std::mutex> lock(LightGlue::getInferenceMutex());
-        torch::load(model, WORK_SPACE_PATH + "/superpoint.pt", load_device);
-        model->to(load_device);
-        model->eval();
+        auto trt_model = make_shared<TRTSuperPoint>();
+        if (trt_model->loadEngine(TRTConfig::EnginePath("superpoint_fp16.engine")))
+        {
+            model = trt_model;
+            cout << "SuperPoint: TensorRT backend (weights/superpoint_fp16.engine)" << endl;
+        }
+        else
+            cout << "SuperPoint: TRT engine load failed, falling back to libtorch" << endl;
+    }
+#endif
+    if (!model)
+    {
+        model = make_shared<SuperPoint>();
+        torch::Device load_device = torch::cuda::is_available() ? torch::kCUDA : torch::kCPU;
+        {
+            std::lock_guard<std::mutex> lock(LightGlue::getInferenceMutex());
+            torch::load(model, WORK_SPACE_PATH + "/superpoint.pt", load_device);
+            model->to(load_device);
+            model->train(false);
+        }
     }
 
     mvScaleFactor.resize(nlevels);

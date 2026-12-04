@@ -13,9 +13,27 @@ PlaceRecognition::PlaceRecognition(const std::string &model_path, bool use_cuda,
     if (use_cuda && torch::cuda::is_available())
         mDevice = torch::Device(torch::kCUDA);
 
+#ifdef USE_TRT
+    if (TRTConfig::Enabled() && mDevice.is_cuda() &&
+        TRTConfig::EngineExists("cosplace_fp16.engine"))
+    {
+        mpTRTEngine = std::make_shared<TRTEngine>();
+        if (mpTRTEngine->load(TRTConfig::EnginePath("cosplace_fp16.engine")))
+        {
+            mbUseTRT = true;
+            mbLoaded = true;
+            std::cout << "PlaceRecognition: TensorRT backend (weights/cosplace_fp16.engine)"
+                      << std::endl;
+            return;
+        }
+        std::cout << "PlaceRecognition: TRT engine load failed, falling back to libtorch"
+                  << std::endl;
+    }
+#endif
+
     try {
         mModel = torch::jit::load(model_path, mDevice);
-        mModel.eval();
+        mModel.train(false);
 
         if (mbFP16 && mDevice.is_cuda())
             mModel.to(torch::kFloat16);
@@ -70,6 +88,23 @@ torch::Tensor PlaceRecognition::extractDescriptor(const cv::Mat &image)
     std::lock_guard<std::mutex> lock(LightGlue::getInferenceMutex());
 
     torch::NoGradGuard no_grad;
+
+#ifdef USE_TRT
+    if (mbUseTRT)
+    {
+        auto input = preprocessImage(image);  // [1,3,320,320] fp32 CPU
+        std::unordered_map<std::string, torch::Tensor> inputs = {{"image", input}};
+        std::unordered_map<std::string, torch::Tensor> outputs;
+        if (!mpTRTEngine->run(inputs, {"descriptor"}, outputs))
+        {
+            std::cerr << "PlaceRecognition TRT inference failed" << std::endl;
+            return torch::Tensor();
+        }
+        auto desc = outputs["descriptor"].squeeze(0).to(torch::kCPU).to(torch::kFloat32);
+        desc = desc / desc.norm();
+        return desc.contiguous();
+    }
+#endif
 
     auto input = preprocessImage(image).to(mDevice);
     if (mbFP16 && mDevice.is_cuda())

@@ -12,6 +12,8 @@
 #undef EIGEN_MPL2_ONLY
 #endif
 
+#include "TRTBackend.h"
+
 namespace ORB_SLAM3
 {
 
@@ -52,10 +54,23 @@ private:
     // Convert cv::Mat descriptors to Tensor
     torch::Tensor descriptorsToTensor(const cv::Mat &desc);
 
+    // TensorRT inference path: engine outputs a raw [1, N0, N1] log-prob
+    // score matrix; the mutual-check + exp + threshold filter (identical to
+    // the cvg filter_threshold=0.1 semantics baked into the TorchScript
+    // wrapper) runs here.
+    std::vector<LightGlueMatch> matchTRT(
+        const std::vector<cv::KeyPoint> &kpts0, const cv::Mat &desc0,
+        const std::vector<cv::KeyPoint> &kpts1, const cv::Mat &desc1,
+        const cv::Size &image_size);
+
     torch::jit::script::Module mModel;
     torch::Device mDevice;
     bool mbLoaded;
     bool mbFP16;
+    bool mbUseTRT = false;
+#ifdef USE_TRT
+    std::shared_ptr<TRTEngine> mpTRTEngine;
+#endif
 };
 
 }  // namespace ORB_SLAM3

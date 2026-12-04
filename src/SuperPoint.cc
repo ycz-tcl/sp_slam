@@ -118,6 +118,13 @@ cv::Mat SPdetect(std::shared_ptr<SuperPoint> model, cv::Mat img, std::vector<cv:
     x = x.to(device).set_requires_grad(false);
 
     auto out = model->forward(x);
+    if (out.size() < 2)
+    {
+        // TRT backend failure (e.g. input shape outside the engine profile):
+        // yield no features rather than crash.
+        keypoints.clear();
+        return cv::Mat();
+    }
     auto prob = out[0].squeeze(0).to(torch::kCPU).contiguous();  // [H, W]
     auto desc = out[1].to(device);                               // [1, 256, H/8, W/8]
 

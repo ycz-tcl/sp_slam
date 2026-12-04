@@ -18,7 +18,9 @@ namespace ORB_SLAM3
 struct SuperPoint : torch::nn::Module {
   SuperPoint();
 
-  std::vector<torch::Tensor> forward(torch::Tensor x);
+  // Virtual so the TensorRT backend (TRTSuperPoint) can slot into SPdetect()
+  // without touching its call sites; the libtorch path is the base impl.
+  virtual std::vector<torch::Tensor> forward(torch::Tensor x);
 
 
   torch::nn::Conv2d conv1a;

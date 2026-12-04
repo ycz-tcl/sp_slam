@@ -13,6 +13,8 @@
 #undef EIGEN_MPL2_ONLY
 #endif
 
+#include "TRTBackend.h"
+
 namespace ORB_SLAM3
 {
 
@@ -44,6 +46,10 @@ private:
     torch::Device mDevice;
     bool mbLoaded;
     bool mbFP16;
+    bool mbUseTRT = false;
+#ifdef USE_TRT
+    std::shared_ptr<TRTEngine> mpTRTEngine;
+#endif
 
     // Database: stores descriptors for cosine similarity search
     struct Entry {

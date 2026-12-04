@@ -46,6 +46,12 @@ ORBextractor.nLevels: 1
 ORBextractor.iniThFAST: 0.155
 ORBextractor.minThFAST: 0.055
 
+# TensorRT inference backend (0: libtorch, 1: use weights/*.engine when present).
+# Engines are device-bound: build per machine from ONNX with trtexec
+# (scripts/export_superpoint_onnx.py / export_cosplace_onnx.py produce the
+# ONNX files; see README TensorRT deployment references).
+UseTensorRT: 1
+
 # SuperPoint FP16 inference (0: disabled, 1: enabled - requires CUDA)
 SuperPoint.useFP16: 1
 

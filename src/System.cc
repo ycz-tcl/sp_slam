@@ -104,6 +104,17 @@ System::System(const string &strVocFile, const string &strSettingsFile, const eS
     mpFrameDrawer = new FrameDrawer(mpAtlas);
     mpMapDrawer = new MapDrawer(mpAtlas, strSettingsFile);
 
+    // TensorRT master switch: when enabled, any model whose engine file
+    // exists under weights/ runs on TRT; models without an engine silently
+    // keep the libtorch path. Must be read BEFORE the Tracking ctor, which
+    // builds the SPextractor (SuperPoint backend choice happens there).
+    cv::FileNode trtNode = fsSettings["UseTensorRT"];
+    if (!trtNode.empty() && (int)trtNode != 0)
+    {
+        TRTConfig::SetEnabled(true);
+        cout << "TensorRT backend enabled (engines under " << TRTConfig::WeightsDir() << ")" << endl;
+    }
+
     //Initialize the Tracking thread
     //(it will live in the main thread of execution, the one that called this constructor)
     cout << "Seq. Name: " << strSequence << endl;
