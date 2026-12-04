@@ -183,6 +183,11 @@ if(USE_TRT)
     target_compile_definitions(${PROJECT_NAME} PRIVATE USE_TRT)
     target_include_directories(${PROJECT_NAME} PRIVATE ${NVINFER_INCLUDE_DIR})
     target_link_libraries(${PROJECT_NAME} ${NVINFER_LIB} ${CUDART_LIB})
+    # Jetson apt libnvinfer.so carries undefined nvdla::* refs (DLA compiler
+    # API, lazily bound, never called on our paths). Desktop tarballs don't
+    # have them, but executables linking transitively fail with
+    # --no-allow-shlib-undefined (the default for final links) on Jetson.
+    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--allow-shlib-undefined")
 endif()
 
 # Build examples
