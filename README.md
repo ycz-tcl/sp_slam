@@ -144,12 +144,15 @@ We use a BoW vocabulary based on the [DBoW3](https://github.com/rmsalinas/DBow3)
 
 #### Vocabulary
 
-The SuperPoint vocabulary files are included in this repository in multiple formats: `Vocabulary/superpoint_voc.dbow3` (binary, fast loading), `Vocabulary/superpoint_voc.yml.gz` (compressed YAML). For more information please refer to [this repo](https://github.com/Kasper-Borzdynski/Ms-Deep_SLAM.git).
+The SuperPoint vocabulary ships in this repository via [Git LFS](https://git-lfs.com) as `Vocabulary/superpoint_voc.zip` (a zip of the fast-loading binary vocabulary; both the raw `superpoint_voc.bin` and the LFS payload exceed GitHub's 100 MB per-file limit for the regular git channel). For more information please refer to [this repo](https://github.com/Kasper-Borzdynski/Ms-Deep_SLAM.git).
 
-You can convert between formats using:
+After cloning:
 
 ```bash
-./tools/convert_vocab Vocabulary/superpoint_voc.yml.gz Vocabulary/superpoint_voc.dbow3
+git lfs install   # once per machine, if not already done
+git lfs pull      # fetch the zip via LFS
+unzip Vocabulary/superpoint_voc.zip -d Vocabulary/
+# -> Vocabulary/superpoint_voc.bin, the fast-loading binary vocabulary
 ```
 
 ### NVIDIA Driver & CUDA Toolkit 12.2 with cuDNN 8.9.1
